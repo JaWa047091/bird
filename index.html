@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flappy</title>
+<style>
+    body {
+        margin: 0;
+        background: radial-gradient(circle at top, #ffffff 0%, #e9ecf1 60%, #d7dbe2 100%);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    canvas {
+        background: linear-gradient(180deg, #d6f0ff 0%, #ffffff 100%);
+        border-radius: 32px;
+        box-shadow: 
+            0 40px 80px rgba(0,0,0,0.18),
+            inset 0 1px 0 rgba(255,255,255,0.6);
+    }
+
+    #overlay {
+        position: absolute;
+        text-align: center;
+        color: #1d1d1f;
+        user-select: none;
+        transform: translateY(-20px);
+    }
+
+    #title {
+        font-size: 56px;
+        font-weight: 600;
+        letter-spacing: -1.5px;
+    }
+
+    #subtitle {
+        font-size: 18px;
+        opacity: 0.65;
+        margin-top: 12px;
+        font-weight: 500;
+    }
+</style>
+</head>
+<body>
+
+<div id="overlay">
+    <div id="title">Flappy</div>
+    <div id="subtitle">Press Space / Click / Tap / WASD / Arrows</div>
+</div>
+
+<canvas id="game" width="420" height="640"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const overlay = document.getElementById("overlay");
+
+let gameStarted = false;
+let gameOver = false;
+let score = 0;
+
+const gravity = 0.48;
+const jump = -9.2;
+
+const bird = {
+    x: 110,
+    y: canvas.height / 2,
+    radius: 15,
+    velocity: 0
+};
+
+const pipes = [];
+const pipeWidth = 72;
+const pipeGap = 165;
+let pipeTimer = 0;
+
+function resetGame() {
+    bird.y = canvas.height / 2;
+    bird.velocity = 0;
+    pipes.length = 0;
+    score = 0;
+    pipeTimer = 0;
+    gameOver = false;
+    overlay.style.display = "block";
+    overlay.innerHTML = `
+        <div id='title'>Flappy</div>
+        <div id='subtitle'>Press Space / Click / Tap / WASD / Arrows</div>`;
+}
+
+function spawnPipe() {
+    const topHeight = Math.random() * (canvas.height - pipeGap - 220) + 90;
+
+    pipes.push({
+        x: canvas.width,
+        top: topHeight,
+        bottom: topHeight + pipeGap,
+        passed: false
+    });
+}
+
+function inputJump() {
+    if (!gameStarted) {
+        gameStarted = true;
+        overlay.style.display = "none";
+        return;
+    }
+
+    if (gameOver) {
+        resetGame();
+        gameStarted = true;
+        overlay.style.display = "none";
+        return;
+    }
+
+    bird.velocity = jump;
+}
+
+window.addEventListener("keydown", e => {
+    const keys = ["Space","ArrowUp","KeyW"];
+    if (keys.includes(e.code)) inputJump();
+});
+
+canvas.addEventListener("mousedown", inputJump);
+canvas.addEventListener("touchstart", inputJump);
+
+function update() {
+    if (!gameStarted || gameOver) return;
+
+    bird.velocity += gravity;
+    bird.y += bird.velocity;
+
+    pipeTimer++;
+    if (pipeTimer > 88) {
+        spawnPipe();
+        pipeTimer = 0;
+    }
+
+    for (let p of pipes) {
+        p.x -= 2.6;
+
+        if (!p.passed && p.x + pipeWidth < bird.x) {
+            score++;
+            p.passed = true;
+        }
+
+        if (
+            bird.x + bird.radius > p.x &&
+            bird.x - bird.radius < p.x + pipeWidth &&
+            (bird.y - bird.radius < p.top || bird.y + bird.radius > p.bottom)
+        ) {
+            endGame();
+        }
+    }
+
+    if (bird.y > canvas.height || bird.y < 0) {
+        endGame();
+    }
+}
+
+function endGame() {
+    gameOver = true;
+    overlay.style.display = "block";
+    overlay.innerHTML = `
+        <div id='title'>${score}</div>
+        <div id='subtitle'>Tap or Press to Restart</div>`;
+}
+
+function drawPipe(x, y, w, h) {
+    const gradient = ctx.createLinearGradient(x, y, x+w, y+h);
+    gradient.addColorStop(0, "#30d158");
+    gradient.addColorStop(1, "#28c84e");
+
+    ctx.fillStyle = gradient;
+
+    roundRect(ctx, x, y, w, h, 14, true);
+}
+
+function roundRect(ctx, x, y, w, h, r, fill) {
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    ctx.closePath();
+    if (fill) ctx.fill();
+}
+
+function drawBird() {
+    const grad = ctx.createRadialGradient(bird.x-4, bird.y-4, 2, bird.x, bird.y, bird.radius);
+    grad.addColorStop(0, "#ffe066");
+    grad.addColorStop(1, "#ffcc00");
+
+    ctx.fillStyle = grad;
+
+    ctx.beginPath();
+    ctx.arc(bird.x, bird.y, bird.radius, 0, Math.PI*2);
+    ctx.fill();
+}
+
+function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    for (let p of pipes) {
+        drawPipe(p.x, 0, pipeWidth, p.top);
+        drawPipe(p.x, p.bottom, pipeWidth, canvas.height);
+    }
+
+    drawBird();
+
+    ctx.fillStyle = "#1d1d1f";
+    ctx.font = "600 34px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    if (!gameOver && gameStarted) ctx.fillText(score, canvas.width/2, 70);
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
